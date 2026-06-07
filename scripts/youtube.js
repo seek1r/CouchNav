@@ -1,174 +1,235 @@
 // CouchNav - youtube.js
 
+
+// --------------------
+// Script State Flags
+// --------------------
 let currentFocusIndex = -1; // index of user's hovered selection
 let focusableElements = []; // list of possible selections on the current page
 
 
-
-// ---- Selectors ----
+// -------------------------------------------
+// Gather Focusable Elements in the Document
+// -------------------------------------------
 const SELECTORS = "ytd-topbar-logo-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytd-video-renderer";
 
-function getFocusableBox(el) {
-    if (!el) return null;
-
-    // climb up to the actual clickable container
-    return (
-        el.closest("button") ||
-        el.closest("a") ||
-        el.closest("[role='button']") ||
-        el.closest("[tabindex]") ||
-        el
-    );
-}
-
-// ---- Focusable List Builder ----
 function updateFocusableElements() {
-  // Select a range of potential video components and the logo
-  let elements = Array.from(
-    document.querySelectorAll(SELECTORS),
-  ).filter((el) => {
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
-  });
 
-  // Deduplication:
-  // If a found component is nested inside another focusable component, keep only the outermost container.
+	let elements = Array.from(document.querySelectorAll(SELECTORS))
+	  .filter(el => el && el.isConnected)
+	  .filter(el => {
+			const r = safeRect(el);
+			return r && r.width > 0 && r.height > 0;
+		});
+
+  // Deduplication: if a focusable component is nested inside another focusable component, keep only the outermost container.
   elements = elements.filter((el) => {
-    return !elements.some((other) => other !== el && other.contains(el));
-  });
+		return !elements.some(other =>
+			other !== el &&
+			other.contains(el)
+		);
+	});
 
-  focusableElements = elements;
+	focusableElements = elements;
+
+  // clamp index to avoid lost cursor
+  if (currentFocusIndex >= focusableElements.length) {
+      currentFocusIndex = focusableElements.length - 1;
+	}
+
   return elements;
 }
 
 
-// ---- Focus Management ---
-function setFocus(index) {
-  if (focusableElements.length === 0) return;
+// --------------------
+// Navigation Helpers
+// --------------------
+const HORIZONTAL_BOUND_BUFFER = 10;
+const VERTICAL_BOUND_BUFFER = 10;
+const VERTICAL_OFFSET_WEIGHT = 2;
+const HORIZONTAL_OFFSET_WEIGHT = 3;
 
-  if (currentFocusIndex >= 0 && focusableElements[currentFocusIndex]) {
-    focusableElements[currentFocusIndex].classList.remove("couchnav-focused");
-  }
-
-  currentFocusIndex = index;
-  const el = focusableElements[currentFocusIndex];
-
-  if (el) {
-    el.classList.add("couchnav-focused");
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-}
-
-// ---- Navigation ----
 function navigate(direction) {
   updateFocusableElements();
-  if (focusableElements.length === 0) return;
 
+  // Guard: no focusable elements
+	if (!focusableElements.length)
+		return;	// do nothing
+
+	// Guard: No element is currently selected
   if (currentFocusIndex === -1) {
-    setFocus(0);
+    setFocus(0); 	// regardless of direction, set focus to 0.
     return;
   }
 
-  const currentEl = focusableElements[currentFocusIndex];
-  const currentRect = currentEl.getBoundingClientRect();
+  const current = focusableElements[currentFocusIndex];
+  const currentRect = safeRect(current);
 
-  let bestMatchIndex = -1;
-  let minDistance = Infinity;
+  // Guard: Currently selected element no longer exists
+  if (!currentRect) {
+    currentFocusIndex = -1;	// unselect
+    return;
+  }
 
-  focusableElements.forEach((el, index) => {
-    if (index === currentFocusIndex) return;
-    const rect = el.getBoundingClientRect();
+  let bestIndex = -1;
+  let bestDistance = Infinity;
 
-    let isValidDirection = false;
-    let distance = Infinity;
+  focusableElements.forEach((el, i) => {
+  	// Guard: element is already selected
+		if (i === currentFocusIndex)
+			return;
 
-    // Right Movement Scoring:
-    if (direction === 'ArrowRight') {
-      isValidDirection = rect.left > currentRect.left + 10;
-      if (isValidDirection)
-        distance =
-          (rect.left - currentRect.right) +         // get absolute distance between the two elements
-          Math.abs(rect.top - currentRect.top) * 2; // penalize (2x) significant vertical drift between elements.
+		const rect = safeRect(el);
+
+    // Guard: can't get bounding rectangle for focusableElement.
+		if (!rect)
+			return;
+
+    let valid = false;
+    let dist = Infinity;
+
+		if (direction === "ArrowRight") {
+			valid = rect.left > (currentRect.left + HORIZONTAL_BOUND_BUFFER);
+
+			if (valid) {
+				dist =
+					(rect.left - currentRect.right) +
+					(Math.abs(rect.top - currentRect.top) * VERTICAL_OFFSET_WEIGHT);
+      }
+		}
+
+		if (direction === "ArrowLeft") {
+			valid = rect.right < (currentRect.right - HORIZONTAL_BOUND_BUFFER);
+
+			if (valid) {
+				dist =
+					(currentRect.left - rect.right) +
+					(Math.abs(rect.top - currentRect.top) * VERTICAL_OFFSET_WEIGHT);
+			}
+		}
+
+		if (direction === "ArrowDown") {
+			valid = rect.top > (currentRect.top + VERTICAL_BOUND_BUFFER);
+
+			if (valid) {
+				dist =
+					(rect.top - currentRect.bottom) +
+					(Math.abs(rect.left - currentRect.left) * HORIZONTAL_OFFSET_WEIGHT);
+			}
     }
-    // Left Movement Scoring:
-    else if (direction === 'ArrowLeft') {
-      isValidDirection = rect.right < currentRect.right - 10;
-      if (isValidDirection)
-        distance =
-          (currentRect.left - rect.right) +         // get absolute distance between elements.
-          Math.abs(rect.top - currentRect.top) * 2; // penalize (2x) significant vertical drift between elements.
-    }
-    // Down Movement Scoring:
-    else if (direction === 'ArrowDown') {
-      isValidDirection = rect.top > currentRect.top + 10;
-      if (isValidDirection)
-        distance =
-          (rect.top - currentRect.bottom) +           // get absolute distance between elements.
-          Math.abs(rect.left - currentRect.left) * 3; // penalize (3x) signficant horizontal drift between elements.
-    }
-    // Up Movement Scoring:
-    else if (direction === 'ArrowUp') {
-      isValidDirection = rect.bottom < currentRect.bottom - 10;
-      if (isValidDirection)
-        distance =
-          (currentRect.top - rect.bottom) +           // get absolute distance between elements.
-          Math.abs(rect.left - currentRect.left) * 3; // penalize (3x) signficant horizontal drift between elements.
-    }
 
-    if (isValidDirection && distance < minDistance) {
-      minDistance = distance;
-      bestMatchIndex = index;
+		if (direction === "ArrowUp") {
+		 	valid = rect.bottom < (currentRect.bottom - VERTICAL_BOUND_BUFFER);
+			if (valid) {
+				dist =
+					(currentRect.top - rect.bottom) +
+					(Math.abs(rect.left - currentRect.left) * HORIZONTAL_OFFSET_WEIGHT);
+			}
+		}
+
+    if (valid && dist < bestDistance) {
+      bestDistance = dist;
+      bestIndex = i;
     }
   });
 
-  if (bestMatchIndex !== -1) {
-    setFocus(bestMatchIndex);
+  if (bestIndex !== -1) {
+    setFocus(bestIndex);
+    return;
+  }
+
+  // fallback safety (prevents lost cursor)
+  updateFocusableElements();
+
+  if (focusableElements.length) {
+    setFocus(
+      Math.min(currentFocusIndex, focusableElements.length - 1)
+    );
   }
 }
 
-// Handles key inputs
-document.addEventListener(
-  "keydown",
-  (e) => {
-    // Guard: ignore shortcuts if you are interacting with input boxes
-    const activeTag = document.activeElement.tagName.toLowerCase();
-    if (
-      activeTag === "input" ||
-      activeTag === "textarea" ||
-      document.activeElement.isContentEditable
-    ) {
-      return;
-    }
+function setFocus(index) {
+	updateFocusableElements();
 
-    const navKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "];
+	// Guard: ensure parameter is a valid index
+	if (index < 0 || index >= focusableElements.length)
+		return;
 
-    if (navKeys.includes(e.key)) {
-      if (!document.fullscreenElement) {
-        e.preventDefault();
-        e.stopPropagation();
+	// clear old nav focus
+	const oldEl = focusableElements[currentFocusIndex];
+	if (oldEl)
+		oldEl.classList.remove("couchnav-focused");
 
-        if (e.key === " ") {
-          if (currentFocusIndex >= 0 && focusableElements[currentFocusIndex]) {
-            const target = focusableElements[currentFocusIndex];
+	// set currentIndex to new focused element's index
+  currentFocusIndex = index;
+  const el = focusableElements[currentFocusIndex];
 
-            // Cascading link selector checking newer and legacy configurations
-            const link =
-              target.querySelector("a.ytLockupViewModelContentImage") ||
-              target.querySelector("a.ytLockupViewModelTitle") ||
-              target.querySelector('a[href^="/watch"]') ||
-              target.querySelector("a#logo") ||
-              target.querySelector("a");
+  // Guard: ensure new focused element exists in the DOM and is connected.
+  if (!el || !el.isConnected)
+  	return;
 
-            if (link && link.href) {
-              window.location.href = link.href;
-              currentFocusIndex = -1;
-            }
-          }
-        } else {
-          navigate(e.key);
-        }
-      }
-    }
-  },
-  { passive: false, capture: true },
-);
+  el.classList.add("couchnav-focused");
+
+	const rect = safeRect(el);
+  // Guard: bounding rect could not be gathered.
+	if (!rect)
+		return;
+
+  el.scrollIntoView({
+    behavior: "smooth",
+    block: "center"
+  });
+}
+
+function activate() {
+	// Guard: activation while no element is selected.
+	if (currentFocusIndex < 0)
+		return; // do nothing
+
+  const target = focusableElements[currentFocusIndex];
+  // Guard: activation when current index is invalid.
+	if (!target)
+		return;	// do nothing
+
+  dispatchClick(target.querySelector("a") || target);
+}
+
+
+// -------------------
+// Keyboard Listener
+// -------------------
+const NAV_KEYS = [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    " ",
+    "Enter"
+];
+
+document.addEventListener("keydown", e => {
+  const tag = document.activeElement?.tagName?.toLowerCase();
+
+  // Guard: ignore shortcuts if user is interacting with input boxes
+	if (tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable)
+		return;
+
+  // Guard: key pressed is not a navigation key
+	if (!NAV_KEYS.includes(e.key))
+		return;
+
+	// Guard: if media is fullscreened, ignore navigation controls
+	if (document.fullscreenElement)
+		return;
+
+  e.preventDefault();
+	e.stopPropagation();
+
+	// select
+  if (e.key === "Enter" || e.key === " ") {
+    activate();
+    return;
+  }
+  // arrow keys
+	navigate(e.key);
+}, { passive: false, capture: true });

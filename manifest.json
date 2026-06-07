@@ -7,13 +7,22 @@
   "content_scripts": [
     {
       "matches": ["*://*.youtube.com/*"],
-      "js": ["scripts/youtube.js"],
-      "css": ["styles.css"]
+      "js": [
+     		"scripts/utils.js",
+      	"scripts/youtube.js"
+      ],
+      "css": ["styles/styles.css"]
     },
     {
       "matches": ["*://*.netflix.com/*"],
-      "js": ["scripts/netflix.js"],
-      "css": ["styles.css"]
+      "js": [
+      	"scripts/utils.js",
+     		"scripts/netflix.js"
+      ],
+      "css": [
+      	"styles/styles.css",
+       	"styles/netflix.css"
+      ]
     }
   ]
 }

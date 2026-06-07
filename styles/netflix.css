@@ -1,0 +1,9 @@
+.playLink.isToolkit[data-uia="play-button"] {
+	margin-right: 1rem;
+	margin-bottom: 1rem;
+}
+
+.playLink.isToolkit[data-uia="play-button"] > button {
+	margin-right: 0rem;
+	margin-bottom: 0rem;
+}
