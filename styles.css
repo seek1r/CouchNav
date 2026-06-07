@@ -1,7 +1,7 @@
 .couchnav-focused {
     outline: 5px solid #ff0000 !important;
     outline-offset: -2px;
-    border-radius: 12px;
+    border-radius: 6px;
     transition: outline 0.1s ease-in-out;
     box-shadow: 0 0 20px rgba(255, 0, 0, 0.8);
     z-index: 9999;

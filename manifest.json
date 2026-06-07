@@ -1,13 +1,19 @@
 {
-  "manifest_version": 1,
+  "manifest_version": 3,
   "name": "CouchNav",
   "version": "1.0",
+  "permissions": ["activeTab"],
   "description": "Navigate web grids and streaming sites using a keyboard or TV remote.",
   "content_scripts": [
     {
-      "matches": ["*://*.youtube.com/*", "*://*.netflix.com/*"],
-      "css": ["styles.css"],
-      "js": ["content.js"]
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["scripts/youtube.js"],
+      "css": ["styles.css"]
+    },
+    {
+      "matches": ["*://*.netflix.com/*"],
+      "js": ["scripts/netflix.js"],
+      "css": ["styles.css"]
     }
   ]
 }

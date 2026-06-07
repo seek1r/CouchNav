@@ -1,38 +1,31 @@
-// Configuration Dictionary
-// List of HTML elements which represent hoverable items and links on each platform.
-const SITE_CONFIGS = {
-  youtube: {
-    containers:
-      "ytd-topbar-logo-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytd-video-renderer",
-    links:
-      'a.ytLockupViewModelContentImage, a.ytLockupViewModelTitle, a[href^="/watch"], a#logo, a',
-  },
-  netflix: {
-    containers:
-      ".title-card, .slider-item, .jawbone-actions, .is-selected, .playable-tile",
-    links: 'a[href*="/watch"], a.playLink, a',
-  },
-};
+// CouchNav - youtube.js
 
-// Checks the active URL and gets the config for that site.
-function getActiveConfig() {
-  const host = window.location.hostname;
-  if (host.includes("youtube.com")) return SITE_CONFIGS.youtube;
-  if (host.includes("netflix.com")) return SITE_CONFIGS.netflix;
-  return null;
+let currentFocusIndex = -1; // index of user's hovered selection
+let focusableElements = []; // list of possible selections on the current page
+
+
+
+// ---- Selectors ----
+const SELECTORS = "ytd-topbar-logo-renderer, ytd-rich-item-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytd-video-renderer";
+
+function getFocusableBox(el) {
+    if (!el) return null;
+
+    // climb up to the actual clickable container
+    return (
+        el.closest("button") ||
+        el.closest("a") ||
+        el.closest("[role='button']") ||
+        el.closest("[tabindex]") ||
+        el
+    );
 }
 
-let currentFocusIndex = -1;
-let focusableElements = [];
-
-// Gathers all media previews/containers on the current page.
+// ---- Focusable List Builder ----
 function updateFocusableElements() {
-  const config = getActiveConfig();
-  if (!config) return []; // Abort on unsupported site
-
   // Select a range of potential video components and the logo
   let elements = Array.from(
-    document.querySelectorAll(config.containers),
+    document.querySelectorAll(SELECTORS),
   ).filter((el) => {
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
@@ -48,7 +41,8 @@ function updateFocusableElements() {
   return elements;
 }
 
-// Applies visual outline to the target
+
+// ---- Focus Management ---
 function setFocus(index) {
   if (focusableElements.length === 0) return;
 
@@ -58,11 +52,14 @@ function setFocus(index) {
 
   currentFocusIndex = index;
   const el = focusableElements[currentFocusIndex];
-  el.classList.add("couchnav-focused");
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  if (el) {
+    el.classList.add("couchnav-focused");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 }
 
-// 2D spatial navigation math
+// ---- Navigation ----
 function navigate(direction) {
   updateFocusableElements();
   if (focusableElements.length === 0) return;
