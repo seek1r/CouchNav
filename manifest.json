@@ -1,0 +1,13 @@
+{
+  "manifest_version": 1,
+  "name": "CouchNav",
+  "version": "1.0",
+  "description": "Navigate web grids and streaming sites using a keyboard or TV remote.",
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*", "*://*.netflix.com/*"],
+      "css": ["styles.css"],
+      "js": ["content.js"]
+    }
+  ]
+}
